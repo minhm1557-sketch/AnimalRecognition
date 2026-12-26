@@ -1,290 +1,225 @@
-
-import io
-
+import json
 import torch
-import ollama
+import torch.nn as nn
 
-from fastapi import (
-    FastAPI,
-    File,
-    Form,
-    HTTPException,
-    UploadFile
+from torch.optim import Adam
+from tqdm import tqdm
+
+from configs.config import (
+    MODEL_DIR,
+    MODEL_PATH,
+    CLASS_NAMES_PATH,
+    EPOCHS,
+    LEARNING_RATE,
+    DEVICE,
 )
 
-from fastapi.middleware.cors import CORSMiddleware
-
-from PIL import Image, UnidentifiedImageError
-from torchvision import transforms
-
-from src.predict import load_model
-from configs.config import DEVICE, IMAGE_SIZE
+from .dataset import create_dataloaders
+from .model import AnimalCNN
 
 
-# ==============================
-# 1. KHỞI TẠO BACKEND
-# ==============================
+def run_epoch(model, loader, criterion, optimizer=None):
 
-app = FastAPI(
-    title="Animal Recognition API"
-)
+    is_training = optimizer is not None
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    if is_training:
+        model.train()
+    else:
+        model.eval()
 
+    total_loss = 0.0
+    correct = 0
+    total = 0
 
-# ==============================
-# 2. CẤU HÌNH LLM
-# ==============================
-
-LLM_MODEL = "llama3.2:3b"
-
-llm_client = ollama.AsyncClient(
-    host="http://127.0.0.1:11434"
-)
-
-
-async def ask_llm(
-    question: str,
-    animal_context: str = ""
-):
-
-    system_prompt = """
-    Bạn là Jinx, một trợ lý AI chuyên về động vật.
-
-    Nhiệm vụ:
-    - Trả lời câu hỏi về động vật.
-    - Sử dụng tiếng Việt.
-    - Giải thích dễ hiểu, phù hợp với người mới học.
-    - Cung cấp thông tin về đặc điểm, môi trường sống,
-      thức ăn, sinh sản và tập tính của động vật.
-    - Nếu không chắc chắn, hãy nói rõ điều đó.
-    - Không tự nhận mình là bác sĩ thú y.
-    """
-
-    messages = [
-        {
-            "role": "system",
-            "content": system_prompt
-        }
-    ]
-
-    if animal_context:
-
-        messages.append({
-            "role": "system",
-            "content": (
-                "Thông tin nhận diện từ CNN: "
-                + animal_context
-                + ". Hãy sử dụng thông tin này "
-                "làm ngữ cảnh khi trả lời."
-            )
-        })
-
-    messages.append({
-        "role": "user",
-        "content": question
-    })
-
-    response = await llm_client.chat(
-        model=LLM_MODEL,
-        messages=messages
+    context = (
+        torch.enable_grad()
+        if is_training
+        else torch.no_grad()
     )
 
-    return response.message.content
+    with context:
+
+        for images, labels in tqdm(loader, leave=False):
+
+            images = images.to(DEVICE)
+            labels = labels.to(DEVICE)
+
+            if is_training:
+                optimizer.zero_grad()
+
+            outputs = model(images)
+            loss = criterion(outputs, labels)
+
+            if is_training:
+                loss.backward()
+                optimizer.step()
+
+            total_loss += loss.item() * images.size(0)
+
+            predictions = outputs.argmax(dim=1)
+
+            correct += (
+                predictions == labels
+            ).sum().item()
+
+            total += labels.size(0)
+
+    if total == 0:
+        return 0.0, 0.0
+
+    average_loss = total_loss / total
+    accuracy = correct / total
+
+    return average_loss, accuracy
 
 
-# ==============================
-# 3. TIỀN XỬ LÝ ẢNH
-# ==============================
+def train_model():
 
-_transform = transforms.Compose([
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-    transforms.Resize(
-        (IMAGE_SIZE, IMAGE_SIZE)
-    ),
+    # Đọc dữ liệu
+    train_loader, val_loader, test_loader, class_names = (
+        create_dataloaders()
+    )
 
-    transforms.ToTensor(),
+    # Khởi tạo model
+    model = AnimalCNN(
+        num_classes=len(class_names)
+    ).to(DEVICE)
 
-    transforms.Normalize(
-        (0.5, 0.5, 0.5),
-        (0.5, 0.5, 0.5)
-    ),
+    criterion = nn.CrossEntropyLoss()
 
-])
+    optimizer = Adam(
+        model.parameters(),
+        lr=LEARNING_RATE
+    )
 
+    best_val_accuracy = -1.0
 
-# ==============================
-# 4. TRANG CHỦ
-# ==============================
-
-@app.get("/")
-def home():
-
-    return {
-        "status": "ok",
-        "message": "Animal Recognition API is running"
+    history = {
+        "train_loss": [],
+        "train_accuracy": [],
+        "val_loss": [],
+        "val_accuracy": [],
     }
 
+    print("\n========== TRAINING INFORMATION ==========")
+    print(f"Number of classes: {len(class_names)}")
+    print(f"Classes: {class_names}")
+    print(f"Device: {DEVICE}")
+    print(f"Epochs: {EPOCHS}")
+    print(f"Learning rate: {LEARNING_RATE}")
 
-# ==============================
-# 5. CHAT VÀ NHẬN DIỆN
-# ==============================
+    # TRAINING
+    for epoch in range(1, EPOCHS + 1):
 
-@app.post("/chat")
-async def chat(
-
-    message: str = Form(default=""),
-
-    image: UploadFile | None = File(default=None),
-
-):
-
-    animal_context = ""
-
-    prediction = None
-
-    confidence_value = None
-
-    # --------------------------
-    # TRƯỜNG HỢP CÓ ẢNH
-    # --------------------------
-
-    if image is not None:
-
-        try:
-
-            raw = await image.read()
-
-            pil_image = Image.open(
-                io.BytesIO(raw)
-            ).convert("RGB")
-
-        except (
-            UnidentifiedImageError,
-            OSError
-        ):
-
-            raise HTTPException(
-                status_code=400,
-                detail="Ảnh không hợp lệ."
-            )
-
-        try:
-
-            model, class_names = load_model()
-
-        except FileNotFoundError as exc:
-
-            raise HTTPException(
-                status_code=503,
-                detail=str(exc)
-            )
-
-        tensor = (
-            _transform(pil_image)
-            .unsqueeze(0)
-            .to(DEVICE)
+        train_loss, train_acc = run_epoch(
+            model,
+            train_loader,
+            criterion,
+            optimizer
         )
 
-        with torch.no_grad():
-
-            probs = torch.softmax(
-                model(tensor),
-                dim=1
-            )[0]
-
-            confidence, index = probs.max(
-                dim=0
-            )
-
-        prediction = class_names[index.item()]
-
-        confidence_value = float(
-            confidence.item()
+        val_loss, val_acc = run_epoch(
+            model,
+            val_loader,
+            criterion
         )
 
-        animal_context = (
-            f"Loài động vật CNN dự đoán: {prediction}. "
-            f"Độ tin cậy: {confidence_value:.2%}."
+        history["train_loss"].append(train_loss)
+        history["train_accuracy"].append(train_acc)
+
+        history["val_loss"].append(val_loss)
+        history["val_accuracy"].append(val_acc)
+
+        print(
+            f"\nEpoch [{epoch}/{EPOCHS}]"
         )
 
-    # --------------------------
-    # XÁC ĐỊNH CÂU HỎI
-    # --------------------------
-
-    question = message.strip()
-
-    if not question:
-
-        if prediction:
-
-            question = (
-                f"Hãy giới thiệu về {prediction}, "
-                "bao gồm đặc điểm, thức ăn và môi trường sống."
-            )
-
-        else:
-
-            raise HTTPException(
-                status_code=400,
-                detail="Vui lòng nhập câu hỏi hoặc gửi ảnh."
-            )
-
-    # --------------------------
-    # GỌI LLM
-    # --------------------------
-
-    try:
-
-        reply = await ask_llm(
-            question=question,
-            animal_context=animal_context
+        print(
+            f"Train Loss: {train_loss:.4f} | "
+            f"Train Accuracy: {train_acc:.2%}"
         )
 
-    except Exception as exc:
-
-        print("LLM error:", repr(exc))
-
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Không kết nối được Ollama. "
-                "Hãy kiểm tra Ollama và mô hình đã được tải."
-            )
+        print(
+            f"Val Loss: {val_loss:.4f} | "
+            f"Val Accuracy: {val_acc:.2%}"
         )
 
-    # --------------------------
-    # TRẢ KẾT QUẢ
-    # --------------------------
+        # Lưu model tốt nhất
+        if val_acc > best_val_accuracy:
 
-    return {
+            best_val_accuracy = val_acc
 
-        "reply": reply,
+            torch.save(
+                {
+                    "model_state_dict": model.state_dict(),
+                    "class_names": class_names,
+                    "epoch": epoch,
+                    "val_accuracy": val_acc,
+                },
+                MODEL_PATH
+            )
 
-        "prediction": prediction,
+            with open(
+                CLASS_NAMES_PATH,
+                "w",
+                encoding="utf-8"
+            ) as file:
 
-        "confidence": confidence_value
+                json.dump(
+                    class_names,
+                    file,
+                    ensure_ascii=False,
+                    indent=4
+                )
 
-    }
+            print("Saved best model!")
 
+    # Lưu lịch sử training
+    history_path = MODEL_DIR / "training_history.json"
 
-# ==============================
-# 6. CHẠY SERVER
-# ==============================
+    with open(
+        history_path,
+        "w",
+        encoding="utf-8"
+    ) as file:
+
+        json.dump(
+            history,
+            file,
+            indent=4
+        )
+
+    print("\n========== TRAINING COMPLETED ==========")
+
+    print(
+        f"Best Validation Accuracy: "
+        f"{best_val_accuracy:.2%}"
+    )
+
+    # ĐÁNH GIÁ TEST BẰNG MODEL TỐT NHẤT
+    checkpoint = torch.load(
+        MODEL_PATH,
+        map_location=DEVICE
+    )
+
+    model.load_state_dict(
+        checkpoint["model_state_dict"]
+    )
+
+    test_loss, test_acc = run_epoch(
+        model,
+        test_loader,
+        criterion
+    )
+
+    print("\n========== TEST RESULTS ==========")
+    print(f"Test Loss: {test_loss:.4f}")
+    print(f"Test Accuracy: {test_acc:.2%}")
+
+    return model
+
 
 if __name__ == "__main__":
-
-    import uvicorn
-
-    uvicorn.run(
-        "main:app",
-        host="127.0.0.1",
-        port=8000,
-        reload=True
-    )
+    train_model()
