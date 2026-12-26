@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f8f6" />
+    <title>Jinx - Trợ lý động vật</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <aside class="sidebar" aria-label="Thanh điều hướng">
+        <a class="brand" href="#" aria-label="Jinx trang chủ">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M16 27c-7-4-10-9-8-15 1-3 5-4 8-1 3-3 7-2 8 1 2 6-1 11-8 15Z" fill="currentColor" />
+              <path d="M16 24c0-6-2-9-5-11m5 7c1-3 3-5 6-6" stroke="#fff" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span>fauna<span class="brand-period">.</span></span>
+        </a>
+
+        <button class="new-chat-button" id="new-chat" type="button">
+          <span aria-hidden="true">＋</span> Cuộc trò chuyện mới
+        </button>
+
+        <div class="sidebar-label">GẦN ĐÂY</div>
+        <button class="history-item active" type="button">
+          <span class="history-icon" aria-hidden="true">◉</span>
+          Nhận diện động vật
+        </button>
+        <button class="history-item" id="sample-question" type="button">
+          <span class="history-icon" aria-hidden="true">◉</span>
+          Chăm sóc thú cưng
+        </button>
+
+        <div class="sidebar-bottom">
+          <div class="nature-card">
+            <span class="nature-illustration" aria-hidden="true">🌿</span>
+            <p>Mỗi câu hỏi là một bước gần hơn với thế giới tự nhiên.</p>
+          </div>
+          <div class="profile">
+            <div class="profile-avatar">B</div>
+            <div class="profile-copy">
+              <strong>Bạn</strong>
+              <span>Người yêu động vật</span>
+            </div>
+            <span class="profile-menu" aria-hidden="true">···</span>
+          </div>
+        </div>
+      </aside>
+
+      <section class="chat-panel" aria-label="Trò chuyện với Jinx">
+        <header class="topbar">
+          <div class="mobile-brand">
+            <span class="brand-mark small" aria-hidden="true">✿</span>
+            <strong>fauna<span class="brand-period">.</span></strong>
+          </div>
+          <div class="assistant-status">
+            <span class="status-dot"></span>
+            Trợ lý động vật <span class="status-divider">·</span> <span class="status-online">Sẵn sàng</span>
+          </div>
+          <button class="topbar-menu" type="button" aria-label="Tùy chọn">···</button>
+        </header>
+
+        <div class="conversation" id="conversation" aria-live="polite">
+          <div class="welcome" id="welcome">
+            <div class="welcome-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" fill="none">
+                <path d="M24 39c-9-5-13-12-10-20 1-4 6-5 10-1 4-4 9-3 10 1 3 8-1 15-10 20Z" fill="currentColor" />
+                <path d="M24 35c0-8-3-12-7-15m7 10c1-4 4-7 8-8" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </div>
+            <p class="eyebrow">NGƯỜI BẠN CỦA THẾ GIỚI TỰ NHIÊN</p>
+            <h1>Xin chào, mình là <span>Jinx</span></h1>
+            <p class="welcome-copy">Mình có thể giúp bạn nhận diện động vật và giải đáp những điều bạn tò mò. Hãy gửi ảnh hoặc bắt đầu bằng một câu hỏi nhé.</p>
+            <div class="suggestions" aria-label="Câu hỏi gợi ý">
+              <button class="suggestion" type="button" data-prompt="Loài vật trong ảnh này là gì?">
+                <span aria-hidden="true">📷</span>
+                <span>Nhận diện động vật<span class="suggestion-subtitle">Tìm hiểu loài vật qua ảnh</span></span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="Làm thế nào để chăm sóc một chú mèo khỏe mạnh?">
+                <span aria-hidden="true">🐾</span>
+                <span>Hỏi về chăm sóc<span class="suggestion-subtitle">Tìm hiểu cách chăm sóc thú cưng</span></span>
+                <span class="suggestion-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </div>
+          <div class="messages" id="messages"></div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="composer">
+            <div class="attachment-preview" id="attachment-preview" hidden>
+              <img id="preview-image" alt="Ảnh đã chọn để gửi" />
+              <div class="attachment-details">
+                <strong id="attachment-name"></strong>
+                <span>Ảnh đính kèm</span>
+              </div>
+              <button class="remove-attachment" id="remove-attachment" type="button" aria-label="Xóa ảnh">×</button>
+            </div>
+            <label class="sr-only" for="message-input">Nhập tin nhắn</label>
+            <textarea id="message-input" rows="1" placeholder="Hỏi Jinx bất cứ điều gì..." maxlength="2000"></textarea>
+            <div class="composer-toolbar">
+              <div class="composer-tools">
+                <input id="image-input" type="file" accept="image/*" hidden />
+                <button class="tool-button" id="attach-button" type="button" aria-label="Đính kèm ảnh" title="Đính kèm ảnh">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="10" r="1.6" stroke="currentColor" stroke-width="1.6"/><path d="m5 17 4.5-4 3.2 2.5 2.5-2 3.8 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <span class="tool-hint">Gửi ảnh động vật để nhận diện</span>
+              </div>
+              <button class="send-button" id="send-button" type="button" aria-label="Gửi tin nhắn" title="Gửi tin nhắn">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 14-7-4.5 14-3-6-6.5-1Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="m11.5 13 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <p class="disclaimer">Jinx có thể mắc lỗi. Hãy kiểm chứng thông tin quan trọng về sức khỏe động vật.</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
