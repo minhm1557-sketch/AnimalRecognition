@@ -39,12 +39,12 @@ pip install -r requirements.txt
 
 ## Huấn luyện, đánh giá và dự đoán
 
-Chạy các lệnh sau từ thư mục gốc `project1`:
+Chạy các lệnh sau từ thư mục gốc `AnimalReconition`:
 
 ```powershell
 python -m src.train
 python -m src.evaluate
-python -m src.predict "duong_dan_den_anh.jpg"
+python -m src.predict "duong_dan_den_anh"
 ```
 
 Trọng số được lưu tại `models/animal_model.pth`.
